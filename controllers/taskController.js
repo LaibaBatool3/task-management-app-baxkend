@@ -1,9 +1,18 @@
 const db = require('../config/database');
 
-// Get all tasks
+// Get all tasks (only for logged in user)
 const getAllTasks = async (req, res) => {
   try {
-    const tasks = db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all();
+    const user_id = req.body.user_id || req.query.user_id;
+    
+    if (!user_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'user_id is required'
+      });
+    }
+
+    const tasks = db.prepare('SELECT * FROM tasks WHERE user_id = ? ORDER BY createdAt DESC').all(user_id);
     res.json({
       success: true,
       data: tasks
@@ -18,11 +27,20 @@ const getAllTasks = async (req, res) => {
   }
 };
 
-// Get single task by ID
+// Get single task by ID (only if it belongs to user)
 const getTaskById = async (req, res) => {
   try {
     const { id } = req.params;
-    const task = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
+    const user_id = req.body.user_id || req.query.user_id;
+    
+    if (!user_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'user_id is required'
+      });
+    }
+
+    const task = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, user_id);
     
     if (!task) {
       return res.status(404).json({
@@ -45,10 +63,10 @@ const getTaskById = async (req, res) => {
   }
 };
 
-// Create new task
+// Create new task (for logged in user)
 const createTask = async (req, res) => {
   try {
-    const { title, description, deadline, status } = req.body;
+    const { title, description, deadline, status, user_id } = req.body;
     
     // Validation
     if (!title || !description) {
@@ -57,16 +75,24 @@ const createTask = async (req, res) => {
         message: 'Title and description are required'
       });
     }
+
+    if (!user_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'user_id is required'
+      });
+    }
     
     const defaultStatus = status || 'Pending';
     const currentDate = new Date().toISOString();
     
     const insert = db.prepare(`
-      INSERT INTO tasks (title, description, deadline, status, createdAt, Updated) 
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (user_id, title, description, deadline, status, createdAt, Updated) 
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     
     const result = insert.run(
+      user_id,
       title, 
       description, 
       deadline || null, 
@@ -93,14 +119,21 @@ const createTask = async (req, res) => {
   }
 };
 
-// Update task
+// Update task (only if it belongs to user)
 const updateTask = async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, description, deadline, status } = req.body;
+    const { title, description, deadline, status, user_id } = req.body;
     
-    // Check if task exists
-    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
+    if (!user_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'user_id is required'
+      });
+    }
+    
+    // Check if task exists and belongs to user
+    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, user_id);
     if (!existingTask) {
       return res.status(404).json({
         success: false,
@@ -162,13 +195,21 @@ const updateTask = async (req, res) => {
   }
 };
 
-// Delete task
+// Delete task (only if it belongs to user)
 const deleteTask = async (req, res) => {
   try {
     const { id } = req.params;
+    const user_id = req.body.user_id || req.query.user_id;
     
-    // Check if task exists
-    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
+    if (!user_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'user_id is required'
+      });
+    }
+    
+    // Check if task exists and belongs to user
+    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, user_id);
     if (!existingTask) {
       return res.status(404).json({
         success: false,
@@ -176,7 +217,7 @@ const deleteTask = async (req, res) => {
       });
     }
     
-    db.prepare('DELETE FROM tasks WHERE taskID = ?').run(id);
+    db.prepare('DELETE FROM tasks WHERE taskID = ? AND user_id = ?').run(id, user_id);
     
     res.json({
       success: true,
