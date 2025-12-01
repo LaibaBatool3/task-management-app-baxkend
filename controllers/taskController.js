@@ -1,7 +1,9 @@
 const db = require('../config/database');
+
+// Get all tasks
 const getAllTasks = async (req, res) => {
   try {
-    const [tasks] = await db.query('SELECT * FROM tasks ORDER BY createdAt DESC');
+    const tasks = db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all();
     res.json({
       success: true,
       data: tasks
@@ -15,12 +17,14 @@ const getAllTasks = async (req, res) => {
     });
   }
 };
+
+// Get single task by ID
 const getTaskById = async (req, res) => {
   try {
     const { id } = req.params;
-    const [tasks] = await db.query('SELECT * FROM tasks WHERE taskID = ?', [id]);
+    const task = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
     
-    if (tasks.length === 0) {
+    if (!task) {
       return res.status(404).json({
         success: false,
         message: 'Task not found'
@@ -29,7 +33,7 @@ const getTaskById = async (req, res) => {
     
     res.json({
       success: true,
-      data: tasks[0]
+      data: task
     });
   } catch (error) {
     console.error('Error fetching task:', error);
@@ -40,36 +44,44 @@ const getTaskById = async (req, res) => {
     });
   }
 };
+
+// Create new task
 const createTask = async (req, res) => {
   try {
     const { title, description, deadline, status } = req.body;
-        if (!title || !description) {
+    
+    // Validation
+    if (!title || !description) {
       return res.status(400).json({
         success: false,
         message: 'Title and description are required'
       });
     }
-  
-    const defaultStatus = status || 'Pending';
-    const currentDate = new Date();
     
-    const [result] = await db.query(
-      'INSERT INTO tasks (title, description, deadline, status, createdAt, Updated) VALUES (?, ?, ?, ?, ?, ?)',
-      [title, description, deadline || null, defaultStatus, currentDate, currentDate]
+    const defaultStatus = status || 'Pending';
+    const currentDate = new Date().toISOString();
+    
+    const insert = db.prepare(`
+      INSERT INTO tasks (title, description, deadline, status, createdAt, Updated) 
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    
+    const result = insert.run(
+      title, 
+      description, 
+      deadline || null, 
+      defaultStatus, 
+      currentDate, 
+      currentDate
     );
+    
+    // Get the created task
+    const newTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(result.lastInsertRowid);
     
     res.status(201).json({
       success: true,
       message: 'Task created successfully',
-      data: {
-        taskID: result.insertId,
-        title,
-        description,
-        deadline,
-        status: defaultStatus,
-        createdAt: currentDate,
-        Updated: currentDate
-      }
+      data: newTask
     });
   } catch (error) {
     console.error('Error creating task:', error);
@@ -80,19 +92,24 @@ const createTask = async (req, res) => {
     });
   }
 };
+
+// Update task
 const updateTask = async (req, res) => {
   try {
     const { id } = req.params;
     const { title, description, deadline, status } = req.body;
     
-    const [existingTasks] = await db.query('SELECT * FROM tasks WHERE taskID = ?', [id]);
-    if (existingTasks.length === 0) {
+    // Check if task exists
+    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
+    if (!existingTask) {
       return res.status(404).json({
         success: false,
         message: 'Task not found'
       });
     }
-        const updates = [];
+    
+    // Build update query dynamically
+    const updates = [];
     const values = [];
     
     if (title !== undefined) {
@@ -117,19 +134,23 @@ const updateTask = async (req, res) => {
       updates.push('status = ?');
       values.push(status);
     }
-        updates.push('Updated = ?');
-    values.push(new Date());
+    
+    // Always update the Updated timestamp (trigger will handle this, but we can set it explicitly)
+    updates.push('Updated = ?');
+    values.push(new Date().toISOString());
     values.push(id);
     
     const query = `UPDATE tasks SET ${updates.join(', ')} WHERE taskID = ?`;
+    const updateStmt = db.prepare(query);
+    updateStmt.run(...values);
     
-    await db.query(query, values);
-        const [updatedTasks] = await db.query('SELECT * FROM tasks WHERE taskID = ?', [id]);
+    // Fetch updated task
+    const updatedTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
     
     res.json({
       success: true,
       message: 'Task updated successfully',
-      data: updatedTasks[0]
+      data: updatedTask
     });
   } catch (error) {
     console.error('Error updating task:', error);
@@ -141,17 +162,21 @@ const updateTask = async (req, res) => {
   }
 };
 
+// Delete task
 const deleteTask = async (req, res) => {
   try {
     const { id } = req.params;
-        const [existingTasks] = await db.query('SELECT * FROM tasks WHERE taskID = ?', [id]);
-    if (existingTasks.length === 0) {
+    
+    // Check if task exists
+    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
+    if (!existingTask) {
       return res.status(404).json({
         success: false,
         message: 'Task not found'
       });
     }
-    await db.query('DELETE FROM tasks WHERE taskID = ?', [id]);
+    
+    db.prepare('DELETE FROM tasks WHERE taskID = ?').run(id);
     
     res.json({
       success: true,
@@ -166,6 +191,7 @@ const deleteTask = async (req, res) => {
     });
   }
 };
+
 module.exports = {
   getAllTasks,
   getTaskById,
@@ -173,4 +199,3 @@ module.exports = {
   updateTask,
   deleteTask
 };
-
