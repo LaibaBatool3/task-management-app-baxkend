@@ -1,13 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const taskController = require('../controllers/taskController');
+const authenticate = require('../middleware/auth');
 
-// All task routes (user_id required in request body or query)
-router.get('/', taskController.getAllTasks);
-router.get('/:id', taskController.getTaskById);
-router.post('/', taskController.createTask);
-router.put('/:id', taskController.updateTask);
-router.delete('/:id', taskController.deleteTask);
+router.get('/', authenticate, taskController.getAllTasks);
+router.get('/:id', authenticate, taskController.getTaskById);
+router.post('/', authenticate, taskController.createTask);
+router.put('/:id', authenticate, taskController.updateTask);
+router.delete('/:id', authenticate, taskController.deleteTask);
 
 module.exports = router;
-

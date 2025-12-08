@@ -1,18 +1,10 @@
 const db = require('../config/database');
 
-// Get all tasks (only for logged in user)
 const getAllTasks = async (req, res) => {
   try {
-    const user_id = req.body.user_id || req.query.user_id;
-    
-    if (!user_id) {
-      return res.status(400).json({
-        success: false,
-        message: 'user_id is required'
-      });
-    }
+    const userId = req.userId;
 
-    const tasks = db.prepare('SELECT * FROM tasks WHERE user_id = ? ORDER BY createdAt DESC').all(user_id);
+    const tasks = db.prepare('SELECT * FROM tasks WHERE user_id = ? ORDER BY createdAt DESC').all(userId);
     res.json({
       success: true,
       data: tasks
@@ -27,20 +19,12 @@ const getAllTasks = async (req, res) => {
   }
 };
 
-// Get single task by ID (only if it belongs to user)
 const getTaskById = async (req, res) => {
   try {
     const { id } = req.params;
-    const user_id = req.body.user_id || req.query.user_id;
-    
-    if (!user_id) {
-      return res.status(400).json({
-        success: false,
-        message: 'user_id is required'
-      });
-    }
+    const userId = req.userId;
 
-    const task = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, user_id);
+    const task = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, userId);
     
     if (!task) {
       return res.status(404).json({
@@ -63,23 +47,15 @@ const getTaskById = async (req, res) => {
   }
 };
 
-// Create new task (for logged in user)
 const createTask = async (req, res) => {
   try {
-    const { title, description, deadline, status, user_id } = req.body;
+    const { title, description, deadline, status } = req.body;
+    const userId = req.userId;
     
-    // Validation
     if (!title || !description) {
       return res.status(400).json({
         success: false,
         message: 'Title and description are required'
-      });
-    }
-
-    if (!user_id) {
-      return res.status(400).json({
-        success: false,
-        message: 'user_id is required'
       });
     }
     
@@ -92,7 +68,7 @@ const createTask = async (req, res) => {
     `);
     
     const result = insert.run(
-      user_id,
+      userId,
       title, 
       description, 
       deadline || null, 
@@ -101,7 +77,6 @@ const createTask = async (req, res) => {
       currentDate
     );
     
-    // Get the created task
     const newTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(result.lastInsertRowid);
     
     res.status(201).json({
@@ -119,21 +94,13 @@ const createTask = async (req, res) => {
   }
 };
 
-// Update task (only if it belongs to user)
 const updateTask = async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, description, deadline, status, user_id } = req.body;
+    const { title, description, deadline, status } = req.body;
+    const userId = req.userId;
     
-    if (!user_id) {
-      return res.status(400).json({
-        success: false,
-        message: 'user_id is required'
-      });
-    }
-    
-    // Check if task exists and belongs to user
-    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, user_id);
+    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, userId);
     if (!existingTask) {
       return res.status(404).json({
         success: false,
@@ -141,7 +108,6 @@ const updateTask = async (req, res) => {
       });
     }
     
-    // Build update query dynamically
     const updates = [];
     const values = [];
     
@@ -168,7 +134,6 @@ const updateTask = async (req, res) => {
       values.push(status);
     }
     
-    // Always update the Updated timestamp (trigger will handle this, but we can set it explicitly)
     updates.push('Updated = ?');
     values.push(new Date().toISOString());
     values.push(id);
@@ -177,7 +142,6 @@ const updateTask = async (req, res) => {
     const updateStmt = db.prepare(query);
     updateStmt.run(...values);
     
-    // Fetch updated task
     const updatedTask = db.prepare('SELECT * FROM tasks WHERE taskID = ?').get(id);
     
     res.json({
@@ -195,21 +159,12 @@ const updateTask = async (req, res) => {
   }
 };
 
-// Delete task (only if it belongs to user)
 const deleteTask = async (req, res) => {
   try {
     const { id } = req.params;
-    const user_id = req.body.user_id || req.query.user_id;
+    const userId = req.userId;
     
-    if (!user_id) {
-      return res.status(400).json({
-        success: false,
-        message: 'user_id is required'
-      });
-    }
-    
-    // Check if task exists and belongs to user
-    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, user_id);
+    const existingTask = db.prepare('SELECT * FROM tasks WHERE taskID = ? AND user_id = ?').get(id, userId);
     if (!existingTask) {
       return res.status(404).json({
         success: false,
@@ -217,7 +172,7 @@ const deleteTask = async (req, res) => {
       });
     }
     
-    db.prepare('DELETE FROM tasks WHERE taskID = ? AND user_id = ?').run(id, user_id);
+    db.prepare('DELETE FROM tasks WHERE taskID = ? AND user_id = ?').run(id, userId);
     
     res.json({
       success: true,

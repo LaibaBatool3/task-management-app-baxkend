@@ -1,12 +1,13 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 
-// Register new user
+const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+
 const register = async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    // Validation
     if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
@@ -21,7 +22,6 @@ const register = async (req, res) => {
       });
     }
 
-    // Check if user already exists
     const existingUser = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (existingUser) {
       return res.status(400).json({
@@ -30,20 +30,29 @@ const register = async (req, res) => {
       });
     }
 
-    // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Insert user
     const insert = db.prepare('INSERT INTO users (name, email, password) VALUES (?, ?, ?)');
     const result = insert.run(name, email, hashedPassword);
 
-    // Get created user (without password)
     const newUser = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(result.lastInsertRowid);
+
+    const token = jwt.sign(
+      { 
+        userId: newUser.id,
+        userName: newUser.name
+      },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     res.status(201).json({
       success: true,
       message: 'User registered successfully',
-      data: newUser
+      data: {
+        user: newUser,
+        token: token
+      }
     });
   } catch (error) {
     console.error('Error registering user:', error);
@@ -55,12 +64,10 @@ const register = async (req, res) => {
   }
 };
 
-// Login user
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // Validation
     if (!email || !password) {
       return res.status(400).json({
         success: false,
@@ -68,7 +75,6 @@ const login = async (req, res) => {
       });
     }
 
-    // Find user
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!user) {
       return res.status(401).json({
@@ -77,7 +83,6 @@ const login = async (req, res) => {
       });
     }
 
-    // Verify password
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -86,17 +91,28 @@ const login = async (req, res) => {
       });
     }
 
-    // Return user data (without password)
     const userData = {
       id: user.id,
       name: user.name,
       email: user.email
     };
 
+    const token = jwt.sign(
+      { 
+        userId: user.id,
+        userName: user.name
+      },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
     res.json({
       success: true,
       message: 'Login successful',
-      data: userData
+      data: {
+        user: userData,
+        token: token
+      }
     });
   } catch (error) {
     console.error('Error logging in:', error);
